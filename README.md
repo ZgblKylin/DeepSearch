@@ -265,4 +265,4 @@ docs/                     架构说明与 QA 报告
 
 DeepSearch 是非官方项目，不代表杭州深度求索人工智能基础技术研究有限公司（DeepSeek）。DeepSeek、深度求索及相关标识归其权利人所有；本项目仅使用官方蓝色虎鲸标识用于项目识别。搜索内容与 AI 生成内容由 DeepSeek API 提供，仅供参考。
 
-本项目以 Unlicense 发布，可自由使用、修改与分发；不提供任何担保。
+本项目以 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) 发布，详见 LICENSE；不提供任何担保。
