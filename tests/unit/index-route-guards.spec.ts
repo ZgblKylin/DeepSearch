@@ -21,7 +21,9 @@ type PrefetchHost = Window & { __DS_SEARCH_PREFETCH__?: PrefetchRecord }
 const host = window as PrefetchHost
 
 function inlineScript(marker: string): string {
-  const scripts = Array.from(INDEX_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g), (match) => match[1] ?? '')
+  // 用 HTML 解析器读取脚本，避免手写标签正则的解析差异。
+  const doc = new DOMParser().parseFromString(INDEX_HTML, 'text/html')
+  const scripts = Array.from(doc.scripts, (script) => script.textContent ?? '')
   const matches = scripts.filter((source) => source.includes(marker))
   if (matches.length !== 1) throw new Error(`未找到唯一的内联脚本：${marker}`)
   return matches[0]!
