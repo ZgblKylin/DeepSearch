@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 
 import SearchBar from '@/components/search/SearchBar.vue'
 import Icon from '@/components/ui/Icon.vue'
 import Popover from '@/components/ui/Popover.vue'
 import WhaleLogo from '@/components/ui/WhaleLogo.vue'
+import { useImageSearch } from '@/composables/useImageSearch'
 import { useQueryRoute } from '@/composables/useQueryRoute'
 import { useTheme } from '@/composables/useTheme'
 import { useUi } from '@/stores/ui'
@@ -12,7 +13,11 @@ import type { ThemeMode } from '@/types'
 
 const REPO_URL = 'https://github.com/ZgblKylin/DeepSearch'
 
-const { query, goHome } = useQueryRoute()
+/** 图像搜索框按需加载：入口 chunk 只保留图像模式入口与轻量占位 */
+const ImageSearchBar = defineAsyncComponent(() => import('@/components/image/ImageSearchBar.vue'))
+
+const { query, goHome, isImageMode, navigateImage, imageHref } = useQueryRoute()
+const imageSearch = useImageSearch()
 const { theme, setTheme } = useTheme()
 const { openSettings } = useUi()
 
@@ -27,8 +32,29 @@ const homeHref = computed(() =>
   typeof window === 'undefined' ? './' : window.location.pathname,
 )
 
-/** 结果页在顶栏中央显示紧凑搜索框；首页只保留 hero 搜索框 */
-const showSearch = computed(() => query.value.trim().length > 0)
+/**
+ * 结果页在顶栏中央显示紧凑搜索框；各模式首页只保留 hero 搜索框。
+ * 图像模式是否显示搜索框取决于是否存在搜索会话（首页不显示）。
+ */
+const showSearch = computed(() =>
+  isImageMode.value ? imageSearch.hasSession.value : query.value.trim().length > 0,
+)
+
+/** 常驻模式入口：总是展示「另一个模式」的入口，文案与图标随当前模式变化 */
+const modeLink = computed(() =>
+  isImageMode.value
+    ? { label: '网页搜索', icon: 'globe' }
+    : { label: '图像搜索', icon: 'image' },
+)
+const modeHref = computed(() => (isImageMode.value ? homeHref.value : imageHref('')))
+
+function switchMode(event: MouseEvent): void {
+  // 保留新标签 / 新窗口打开的浏览器默认行为
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  if (isImageMode.value) goHome()
+  else navigateImage('')
+}
 
 const themeOpen = ref(false)
 
@@ -64,10 +90,22 @@ function chooseTheme(value: ThemeMode): void {
       </a>
 
       <div v-if="showSearch" class="topbar__search">
-        <SearchBar compact />
+        <ImageSearchBar v-if="isImageMode" compact />
+        <SearchBar v-else compact />
       </div>
 
       <nav class="topbar__actions" aria-label="站点操作">
+        <a
+          class="topbar__mode"
+          :href="modeHref"
+          :aria-label="modeLink.label"
+          :title="modeLink.label"
+          @click="switchMode"
+        >
+          <Icon :name="modeLink.icon" :size="17" />
+          <span class="topbar__mode-label">{{ modeLink.label }}</span>
+        </a>
+
         <Popover
           v-model:open="themeOpen"
           align="end"
@@ -171,6 +209,35 @@ function chooseTheme(value: ThemeMode): void {
   gap: var(--space-1);
 }
 
+.topbar__mode {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.topbar__mode:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.topbar__mode .icon {
+  flex: none;
+}
+
 /* 结果页：桌面三列（品牌 / 居中搜索 / 操作）。
  * 左右两列等宽（同为 1fr），保证中间搜索列始终位于视口几何中心（QA P3-1）。 */
 .topbar--with-search .topbar__inner {
@@ -262,6 +329,41 @@ function chooseTheme(value: ThemeMode): void {
   .topbar--with-search .topbar__search {
     grid-area: search;
     width: 100%;
+  }
+}
+
+/* 结果页顶栏三列空间有限：中等宽度起模式入口只保留图标，给搜索框让出宽度 */
+@media (max-width: 1260px) {
+  .topbar--with-search .topbar__inner {
+    column-gap: var(--space-2);
+  }
+
+  .topbar--with-search .topbar__actions {
+    gap: 2px;
+  }
+
+  .topbar--with-search .topbar__mode {
+    width: 34px;
+    padding: 0;
+  }
+
+  .topbar--with-search .topbar__mode-label {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .topbar__actions {
+    gap: 2px;
+  }
+
+  .topbar__mode {
+    width: 34px;
+    padding: 0;
+  }
+
+  .topbar__mode-label {
+    display: none;
   }
 }
 </style>

@@ -8,6 +8,7 @@ import ApiKeyModal from '@/components/settings/ApiKeyModal.vue'
 import ErrorModal from '@/components/settings/ErrorModal.vue'
 import ToastHost from '@/components/ui/ToastHost.vue'
 import { useAi } from '@/composables/useAi'
+import { useImageSearch } from '@/composables/useImageSearch'
 import { useQueryRoute } from '@/composables/useQueryRoute'
 import { useSearch } from '@/composables/useSearch'
 import { useTheme } from '@/composables/useTheme'
@@ -26,10 +27,13 @@ const ResultsView = defineAsyncComponent({
   delay: 0,
 })
 
+/** 图像页按需加载：不进入入口 chunk，也不在 index.html 中预加载 */
+const ImageView = defineAsyncComponent(() => import('@/views/ImageView.vue'))
+
 /** 设置面板按需加载：仅在打开时下载与执行 */
 const SettingsPanel = defineAsyncComponent(() => import('@/components/settings/SettingsPanel.vue'))
 
-const { query, syncFromLocation } = useQueryRoute()
+const { query, imageQuery, imageUrl, isImageMode, syncFromLocation } = useQueryRoute()
 const { settings, seedDevKey } = useSettings()
 const { ui, showToast } = useUi()
 
@@ -49,6 +53,7 @@ const {
   results: searchResults,
   searched,
 } = useSearch()
+const imageSearch = useImageSearch()
 const ai = useAi()
 
 // 挂载主题单例（首屏主题已由 index.html 内联脚本设置）
@@ -67,6 +72,13 @@ const seededDevKey = seedDevKey()
 watch(
   query,
   (next) => {
+    // 图像页以 ?image= 为准：清空可能残留的网页搜索状态，绝不调用 searchWeb
+    if (isImageMode.value) {
+      cancelSearch()
+      void runSearch('')
+      ai.reset()
+      return
+    }
     if (next) {
       ai.reset()
       void runSearch(next)
@@ -80,21 +92,43 @@ watch(
 )
 
 /**
+ * 路由 → 图像搜索：
+ * - 离开图像页：重置全部图像状态；
+ * - 带 imageUrl：发起图搜图（URL 形式，可带辅助文本）；
+ * - 仅带文本 query：发起文搜图；
+ * - 空 query（图像首页）：不动作，保留本地上传图片后的会话状态。
+ */
+watch(
+  [isImageMode, imageQuery, imageUrl],
+  ([imageMode, nextImageQuery, nextImageUrl]) => {
+    if (!imageMode) {
+      imageSearch.reset()
+      return
+    }
+    if (nextImageUrl) {
+      void imageSearch.runByUrl(nextImageUrl, nextImageQuery ?? '')
+      return
+    }
+    if (nextImageQuery) {
+      void imageSearch.runText(nextImageQuery)
+    }
+  },
+  { immediate: true },
+)
+
+/**
  * 搜索完成 → 自动 AI 摘要（T5 集成点）：
  * - 仅当“非加载中 + 已搜索 + 有结果 + AI 模式开启”时调用 summarize；
  * - summarize 内部按 query + results 指纹复用已有摘要，重复调用不重复计费；
- * - AI 模式从开启切到关闭时中止在途请求；关闭状态下不发起摘要。
+ * - 图像模式或 AI 模式关闭时中止在途请求且不发起摘要，图像页不使用 AI。
  */
-let lastAiEnabled = settings.aiMode
 watch(
-  [searchLoading, searchResults, () => settings.aiMode],
-  ([isLoading, currentResults, aiEnabled]) => {
-    if (!aiEnabled) {
-      if (lastAiEnabled) ai.abort()
-      lastAiEnabled = false
+  [searchLoading, searchResults, () => settings.aiMode, isImageMode],
+  ([isLoading, currentResults, aiEnabled, imageMode]) => {
+    if (imageMode || !aiEnabled) {
+      ai.abort()
       return
     }
-    lastAiEnabled = true
     if (isLoading || !searched.value || currentResults.length === 0) return
     // 缺少 Key 等原因导致 run 未真正执行时，结果可能仍属于上一个 query；
     // 只有当前结果与地址栏 query 一致才允许自动摘要，避免给旧结果生成摘要。
@@ -103,15 +137,27 @@ watch(
   },
 )
 
+/**
+ * 浏览器历史回到空图像路由（?image=）时，图像 watcher 按“保留上传状态”的约定不动作。
+ * 但 popstate 表示回到图像首页，若不在这里同步清空，旧结果会继续显示而顶部搜索框已空。
+ * 只在 popstate 路径处理：上传流程中的 navigateImage('') + runByImage 不经过这里。
+ */
+function handlePopstate(): void {
+  syncFromLocation()
+  if (isImageMode.value && !(imageQuery.value ?? '').trim() && !imageUrl.value.trim()) {
+    imageSearch.reset()
+  }
+}
+
 onMounted(() => {
-  window.addEventListener('popstate', syncFromLocation)
+  window.addEventListener('popstate', handlePopstate)
   if (seededDevKey) {
     showToast('已从 .env 注入开发环境 API Key')
   }
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('popstate', syncFromLocation)
+  window.removeEventListener('popstate', handlePopstate)
 })
 </script>
 
@@ -120,7 +166,8 @@ onBeforeUnmount(() => {
     <TopBar />
 
     <main class="app-main">
-      <ResultsView v-if="query" />
+      <ImageView v-if="isImageMode" />
+      <ResultsView v-else-if="query" />
       <HomeView v-else />
     </main>
 

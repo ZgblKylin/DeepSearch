@@ -60,11 +60,18 @@ const ERROR_CONTEXT_TITLES: Record<ApiErrorContext, string> = {
   chat: 'AI 请求失败',
   fetch: '网页读取失败',
   test: '连接测试失败',
+  image: '图片搜索失败',
 }
 
 /** 判断是否为已知请求上下文 */
 export function isApiErrorContext(value: unknown): value is ApiErrorContext {
-  return value === 'search' || value === 'chat' || value === 'fetch' || value === 'test'
+  return (
+    value === 'search' ||
+    value === 'chat' ||
+    value === 'fetch' ||
+    value === 'test' ||
+    value === 'image'
+  )
 }
 
 /**

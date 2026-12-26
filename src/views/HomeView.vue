@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import SearchBar from '@/components/search/SearchBar.vue'
+import SearchModeTabs from '@/components/search/SearchModeTabs.vue'
 import WhaleLogo from '@/components/ui/WhaleLogo.vue'
 </script>
 
@@ -10,6 +11,7 @@ import WhaleLogo from '@/components/ui/WhaleLogo.vue'
         <WhaleLogo :size="56" title="DeepSearch" />
         <h1 class="home__title">DeepSearch</h1>
       </div>
+      <SearchModeTabs class="home__modes" active="web" />
       <p class="home__tagline">用 DeepSeek 搜索，让 AI 帮你读懂结果。</p>
       <div class="home__search">
         <SearchBar />
@@ -50,9 +52,13 @@ import WhaleLogo from '@/components/ui/WhaleLogo.vue'
 }
 
 .home__tagline {
-  margin-bottom: var(--space-8);
+  margin: var(--space-4) 0 var(--space-8);
   color: var(--text-secondary);
   font-size: var(--text-lg);
+}
+
+.home__modes {
+  margin-bottom: 0;
 }
 
 .home__search {

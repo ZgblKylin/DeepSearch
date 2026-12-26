@@ -9,7 +9,14 @@ import type { ApiErrorView } from '@/types'
  * 搜索失败状态（PLAN 3.3）：展示错误信息与重试；同一时刻全局错误弹窗已由
  * useSearch 通过 ui.showError 打开，本组件保留页内错误与重试入口。
  */
-const props = withDefaults(defineProps<{ error?: ApiErrorView | null }>(), { error: null })
+const props = withDefaults(
+  defineProps<{
+    error?: ApiErrorView | null
+    /** 页内错误标题；缺省沿用网页搜索的文案 */
+    title?: string
+  }>(),
+  { error: null, title: '搜索失败' },
+)
 
 defineEmits<{ retry: [] }>()
 
@@ -24,7 +31,7 @@ const codeText = computed(() => props.error?.code || '—')
     <span class="error-state__icon" aria-hidden="true">
       <Icon name="alert-circle" :size="26" />
     </span>
-    <h2 class="error-state__title">搜索失败</h2>
+    <h2 class="error-state__title">{{ props.title }}</h2>
     <p class="error-state__message">{{ message }}</p>
     <p class="error-state__meta">HTTP 状态码：{{ statusText }} · 错误码：{{ codeText }}</p>
     <p v-if="suggestion" class="error-state__suggestion">{{ suggestion }}</p>

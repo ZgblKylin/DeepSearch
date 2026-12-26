@@ -59,6 +59,7 @@
        *
        * 含搜索语法时不预取：语法解析只在模块侧可用，此处无法保证 ori_question
        * 与正式请求一致，参数不一致必然被丢弃，预取只会白耗一次额度。
+        * 图像页优先：URL 带 image 参数时 App 不消费网页预取，即使同时带 q 也跳过。
        */
       ;(function () {
         var SETTINGS_KEY = 'deepsearch.settings.v1'
@@ -67,7 +68,9 @@
         var TIMEOUT_MS = 20000
 
         try {
-          var raw = new URLSearchParams(window.location.search).get('q')
+          var params = new URLSearchParams(window.location.search)
+          if (params.has('image')) return
+          var raw = params.get('q')
           if (!raw) return
           var query = raw.trim()
           if (!query) return
@@ -154,11 +157,13 @@
       // 结果页 chunk 预加载：带 `?q=` 直达时，结果页是首屏必需内容，
       // 但它是动态 import，要等主 bundle 执行后才发现。这里在 HTML 解析阶段
       // 就发起 modulepreload，与主 bundle 并行下载，省掉一个完整 RTT。
+      // 与图像参数同时存在时图像页优先，不预加载网页结果页 chunk。
       // 占位符由构建替换为带内容哈希的路径；开发模式未替换时直接跳过。
       ;(function () {
         var chunk = '__DS_RESULTS_CHUNK__'
         if (!chunk || chunk.indexOf('__DS_') === 0) return
-        if (!new URLSearchParams(window.location.search).has('q')) return
+        var params = new URLSearchParams(window.location.search)
+        if (!params.has('q') || params.has('image')) return
         var link = document.createElement('link')
         link.rel = 'modulepreload'
         link.href = chunk

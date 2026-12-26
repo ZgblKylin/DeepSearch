@@ -9,6 +9,7 @@ export const STORAGE_KEYS = {
   settings: 'deepsearch.settings.v1',
   usage: 'deepsearch.usage.v1',
   history: 'deepsearch.history.v1',
+  imageHistory: 'deepsearch.image-history.v1',
 } as const
 
 function getStorage(): Storage | null {

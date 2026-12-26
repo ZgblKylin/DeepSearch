@@ -4,17 +4,23 @@ import type {
   ChatMessage,
   ChatResult,
   ChatUsage,
+  ImageRegion,
+  ImageResultImage,
+  ImageSearchKind,
+  ImageSearchResult,
   ReasoningEffort,
   SearchResult,
 } from '@/types'
 import { ApiError, isAbortError, parseErrorResponse } from '@/lib/errors'
+import { stripBase64DataUrl } from '@/lib/imageSearch'
 
 /** DeepSeek API 基址（浏览器直连，CORS 由服务端反射 Origin） */
 const API_BASE_URL = 'https://api.deepseek.com'
 
-/** 各接口超时（毫秒）：Search 20s、Chat 120s、Fetch 30s、测试连接 15s */
+/** 各接口超时（毫秒）：Search 20s、图像搜索 30s、Chat 120s、Fetch 30s、测试连接 15s */
 const API_TIMEOUTS = {
   search: 20_000,
+  image: 30_000,
   chat: 120_000,
   fetch: 30_000,
   test: 15_000,
@@ -270,6 +276,128 @@ export async function searchWeb(
   )
 
   return normalizeSearchPayload(payload)
+}
+
+/** 图像搜索请求（text_to_image 必传 query；image_to_image 可选辅助 query） */
+export type ImageSearchRequest =
+  | {
+      type: 'text_to_image'
+      query: string
+      count: number
+      signal?: AbortSignal
+    }
+  | {
+      type: 'image_to_image'
+      query?: string
+      count: number
+      image:
+        | { url: string; region?: ImageRegion }
+        | { base64: string; region?: ImageRegion }
+      signal?: AbortSignal
+    }
+
+function normalizeImageResultImage(value: unknown): ImageResultImage {
+  const image = isObject(value) ? value : {}
+  return {
+    originurl: readString(image.originurl).trim(),
+    image_alt: readString(image.image_alt),
+    url: readString(image.url).trim(),
+    thumbnail_url: readString(image.thumbnail_url).trim(),
+  }
+}
+
+function normalizeImageSearchResult(value: unknown): ImageSearchResult | null {
+  if (!isObject(value)) return null
+  // 来源页是卡片跳转的依据，缺失时整条丢弃
+  const url = readString(value.url).trim()
+  if (!url) return null
+  return {
+    image: normalizeImageResultImage(value.image),
+    rerank_score: readNumber(value.rerank_score),
+    title: readString(value.title).trim() || url,
+    url,
+    snippet: readString(value.snippet),
+    summary: readString(value.summary),
+    site_name: readString(value.site_name),
+    site_icon: readString(value.site_icon).trim(),
+    date: readString(value.date),
+    authority:
+      typeof value.authority === 'number' && Number.isFinite(value.authority)
+        ? value.authority
+        : null,
+  }
+}
+
+/**
+ * 把图像搜索响应体归一化为结果数组。
+ * `results` 缺失或不是数组时抛出 `invalid_response`；缺少来源页 url 的条目被丢弃。
+ */
+export function normalizeImageSearchPayload(payload: unknown): ImageSearchResult[] {
+  if (!isObject(payload) || !Array.isArray(payload.results)) {
+    throw new ApiError({
+      status: null,
+      code: 'invalid_response',
+      message: '图片搜索响应缺少 results 数组',
+      context: 'image',
+    })
+  }
+
+  return payload.results
+    .map(normalizeImageSearchResult)
+    .filter((result): result is ImageSearchResult => result !== null)
+}
+
+/** 组装图像搜索请求体：只发送契约字段，text_to_image 不携带 image */
+function buildImageSearchBody(request: ImageSearchRequest): JsonObject {
+  const type: ImageSearchKind = request.type
+  const body: JsonObject = {
+    type,
+    count: request.count,
+    need_content: false,
+  }
+  const query = request.query?.trim()
+  if (query) body.query = query
+
+  if (request.type !== 'image_to_image') return body
+
+  const source = request.image
+  const image: JsonObject = {}
+  if ('url' in source && typeof source.url === 'string' && source.url.trim()) {
+    image.url = source.url.trim()
+  } else {
+    // 请求契约要求 url 与 base64 二选一，且 base64 不带 data URL 前缀
+    image.base64 = 'base64' in source ? stripBase64DataUrl(source.base64) : ''
+  }
+  if (source.region) {
+    image.region = {
+      x_min: source.region.x_min,
+      y_min: source.region.y_min,
+      x_max: source.region.x_max,
+      y_max: source.region.y_max,
+    }
+  }
+  body.image = image
+  return body
+}
+
+/**
+ * POST /v1/tools/search（图像搜索）
+ *
+ * 请求体只包含 type / count / need_content 与按需出现的 query、image；
+ * 不发送 localization 与 ori_question。错误与取消语义同 `searchWeb`。
+ */
+export async function searchImages(
+  apiKey: string,
+  request: ImageSearchRequest,
+): Promise<ImageSearchResult[]> {
+  const payload = await requestJson(
+    '/v1/tools/search',
+    apiKey,
+    { method: 'POST', body: buildImageSearchBody(request) },
+    { timeoutMs: API_TIMEOUTS.image, signal: request.signal, context: 'image' },
+  )
+
+  return normalizeImageSearchPayload(payload)
 }
 
 function normalizeChatUsage(value: unknown): ChatUsage {

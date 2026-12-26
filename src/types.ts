@@ -23,7 +23,7 @@ export type SortMode = 'relevance' | 'latest'
 export type EngineId = 'bing' | 'google' | 'baidu' | 'duckduckgo'
 
 /** API 请求上下文，用于错误弹窗标题与错误归因 */
-export type ApiErrorContext = 'search' | 'chat' | 'fetch' | 'test'
+export type ApiErrorContext = 'search' | 'chat' | 'fetch' | 'test' | 'image'
 
 /** AI 面板阶段 */
 export type AiPhase =
@@ -86,6 +86,39 @@ export interface SearchResult {
   site_icon: string
   date: string
   author: string
+  authority: number | null
+}
+
+/** 图像搜索类型：以文搜图 / 以图搜图 */
+export type ImageSearchKind = 'text_to_image' | 'image_to_image'
+
+/** 以图搜图的裁剪区域（相对坐标，取值 0–1） */
+export interface ImageRegion {
+  x_min: number
+  y_min: number
+  x_max: number
+  y_max: number
+}
+
+/** 图像结果中的图片外链（缺失时归一化为空串） */
+export interface ImageResultImage {
+  originurl: string
+  image_alt: string
+  url: string
+  thumbnail_url: string
+}
+
+/** Image Search API 单条结果（字段名保持 API 原始 snake_case） */
+export interface ImageSearchResult {
+  image: ImageResultImage
+  rerank_score: number
+  title: string
+  url: string
+  snippet: string
+  summary: string
+  site_name: string
+  site_icon: string
+  date: string
   authority: number | null
 }
 
